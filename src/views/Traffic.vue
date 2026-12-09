@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils'
 import { ref, onMounted } from 'vue'
 import { MainService } from '@/services/main.service'
 const rows = ref<any[]>([]), error = ref('')
@@ -52,7 +53,7 @@ onMounted(load)
             <tbody>
                 <tr v-for="r in rows" :key="r.trafficAnalysisId">
                     <td>
-                        {{new Date(r.createdAt).toLocaleString()}}
+                        {{formatDate(r.createdAt)}}
                     </td>
                     <td>
                         {{r.nodeId}}

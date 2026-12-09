@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils'
 import { ref, onMounted } from 'vue'
 import { MainService } from '@/services/main.service'
 import Status from '@/components/Status.vue'
@@ -17,7 +18,7 @@ onMounted(load)
 <template>
     <div class="d-flex justify-content-between mb-3">
         <h1 class="h3">
-            CCTV · XProtect
+            Milestone XProtect
         </h1>
         <button class="btn btn-outline-secondary" @click="load">
             Refresh
@@ -59,7 +60,7 @@ onMounted(load)
                         <Status :status="c.status"/>
                     </td>
                     <td>
-                        {{c.lastEventAt?new Date(c.lastEventAt).toLocaleString():'—'}}
+                        {{c.lastEventAt?formatDate(c.lastEventAt):'—'}}
                     </td>
                 </tr>
             </tbody>
@@ -86,7 +87,7 @@ onMounted(load)
             <tbody>
                 <tr v-for="e in data.events" :key="e.cctvEventId">
                     <td>
-                        {{new Date(e.createdAt).toLocaleString()}}
+                        {{formatDate(e.createdAt)}}
                     </td>
                     <td>
                         {{e.cameraName}}

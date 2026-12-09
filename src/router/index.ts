@@ -11,7 +11,7 @@ import Terminal from '@/views/node/Terminal.vue'
 import Password from '@/views/Password.vue'
 import Traffic from '@/views/Traffic.vue'
 import Alerts from '@/views/Alerts.vue'
-import Cctv from '@/views/Cctv.vue'
+import Milestone from '@/views/Milestone.vue'
 const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL), routes: [
         { path: '/', component: Dashboard },
         { path: '/login', component: Login },
@@ -25,7 +25,8 @@ const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL
         { path: '/password', component: Password },
         { path: '/traffic', component: Traffic },
         { path: '/alert', component: Alerts },
-        { path: '/cctv', component: Cctv },
+        { path: '/milestone', component: Milestone },
+        { path: '/cctv', redirect: '/milestone' },
         { path: '/:pathMatch(.*)*', redirect: '/' }
     ] })
 router.beforeEach(to => {

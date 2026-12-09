@@ -57,7 +57,7 @@ async function rotate() {
             <textarea class="form-control" v-model="model.note">
             </textarea>
         </div>
-        <div v-for="field in ['tracking','verified','wol','notifications']" :key="field" class="col-auto">
+        <div v-for="field in ['tracking','wol','notifications']" :key="field" class="col-auto">
             <label class="form-check text-capitalize">
                 <input type="checkbox" class="form-check-input" v-model="model[field]">
                 {{field}}

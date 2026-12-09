@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { MainService } from '@/services/main.service'
 const data = ref<any>(), alerts = ref<any[]>([]), error = ref('')
@@ -50,7 +51,7 @@ onUnmounted(() => clearInterval(timer))
     </div>
     <div v-if="data" class="card mb-4">
         <div class="card-header">
-            CCTV status (received events)
+            Milestone status (received events)
         </div>
         <div class="card-body d-flex flex-wrap gap-4">
             <div v-for="c in data.cameras" :key="c.status" class="text-capitalize">
@@ -85,7 +86,7 @@ onUnmounted(() => clearInterval(timer))
             <tbody>
                 <tr v-for="a in alerts.slice(0,10)" :key="a.alertId">
                     <td>
-                        {{new Date(a.createdAt).toLocaleString()}}
+                        {{formatDate(a.createdAt)}}
                     </td>
                     <td>
                         {{a.severity}}
