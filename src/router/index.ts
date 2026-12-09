@@ -1,77 +1,37 @@
+import { createRouter, createWebHistory } from 'vue-router'
 import { AuthService } from '@/services/auth.service'
+import Login from '@/views/Login.vue'
+import Dashboard from '@/views/Dashboard.vue'
+import NetworkList from '@/views/network/NetworkList.vue'
+import EditNetwork from '@/views/network/EditNetwork.vue'
 import AddressList from '@/views/address/AddressList.vue'
 import EditAddress from '@/views/address/EditAddress.vue'
-import EditLocation from '@/views/location/EditLocation.vue'
-import LocationList from '@/views/location/LocationList.vue'
-import NewLocation from '@/views/location/NewLocation.vue'
-import Login from '@/views/Login.vue'
-import EditNetwork from '@/views/network/EditNetwork.vue'
-import NetworkList from '@/views/network/NetworkList.vue'
-import NewNetwork from '@/views/network/NewNetwork.vue'
 import NodeList from '@/views/node/NodeList.vue'
 import Terminal from '@/views/node/Terminal.vue'
-import { createRouter, createWebHistory } from 'vue-router'
-
-const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    {
-      path: '',
-      redirect: '/network'
-    },
-    {
-      path: '/network',
-      component: NetworkList
-    },
-    {
-      path: '/network/:id/address',
-      component: AddressList
-    },
-    {
-      path: '/network/:id',
-      component: EditNetwork
-    },
-    {
-      path: '/network/new',
-      component: NewNetwork
-    },
-    {
-      path: '/login',
-      component: Login
-    },
-    {
-      path: '/location',
-      component: LocationList
-    },
-    {
-      path: '/location/new',
-      component: NewLocation
-    },
-    {
-      path: '/location/:id',
-      component: EditLocation
-    },
-    {
-      path: '/address/:id',
-      component: EditAddress
-    },
-    {
-      path: '/node',
-      component: NodeList
-    },
-    {
-      path: '/node/:id',
-      component: Terminal
-    }
-  ]
-})
-
-export default router
-
+import Password from '@/views/Password.vue'
+import Traffic from '@/views/Traffic.vue'
+import Alerts from '@/views/Alerts.vue'
+import Cctv from '@/views/Cctv.vue'
+const router = createRouter({ history: createWebHistory(import.meta.env.BASE_URL), routes: [
+        { path: '/', component: Dashboard },
+        { path: '/login', component: Login },
+        { path: '/network', component: NetworkList },
+        { path: '/network/new', component: EditNetwork },
+        { path: '/network/:id', component: EditNetwork },
+        { path: '/network/:id/address', component: AddressList },
+        { path: '/address/:id', component: EditAddress },
+        { path: '/node', component: NodeList },
+        { path: '/node/:id', component: Terminal },
+        { path: '/password', component: Password },
+        { path: '/traffic', component: Traffic },
+        { path: '/alert', component: Alerts },
+        { path: '/cctv', component: Cctv },
+        { path: '/:pathMatch(.*)*', redirect: '/' }
+    ] })
 router.beforeEach(to => {
-  const adminRoutes = ['/network/new', '/location/new']
-  const editRoutes = ['/network/:id', '/location/:id']
-
-  if ((adminRoutes.includes(to.path) || editRoutes.includes(to.matched[0]?.path)) && !AuthService.isAdmin())
-    return '/network'
+    if (to.path !== '/login' && !AuthService.hasAuth())
+        return '/login'
+    if (to.path === '/login' && AuthService.hasAuth())
+        return '/'
 })
+export default router

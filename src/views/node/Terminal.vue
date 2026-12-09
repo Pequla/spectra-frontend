@@ -1,171 +1,104 @@
-<script lang="ts" setup>
-import Navigation from '@/components/Navigation.vue';
-import { useLogout } from '@/hooks/logout.hook';
-import type { CommandModel } from '@/models/command.model';
-import type { NodeModel } from '@/models/node.model';
-import { NodeService } from '@/services/node.service';
-import { showLoading } from '@/utils';
-import Swal from 'sweetalert2';
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
-
-const logout = useLogout()
-const route = useRoute()
-const id = Number(route.params.id)
-
-const node = ref<NodeModel>()
-const consoleRef = ref<HTMLDivElement | null>(null)
-const commands = ref<CommandModel[]>([])
-
-const inputRef = ref<HTMLInputElement | null>(null)
-const commandText = ref('')
-
-function retrieveCommands() {
-    NodeService.retrieveTerminalContent(id)
-        .then(rsp => {
-            const existing = new Set(commands.value.map(c => c.createdAt))
-            const newCommands = rsp.data.filter((cmd: CommandModel) => !existing.has(cmd.createdAt))
-            commands.value.push(...newCommands)
-        })
-        .catch(() => logout())
+<script setup lang="ts">
+import { ref, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
+import { MainService } from '@/services/main.service'
+import { AuthService } from '@/services/auth.service'
+const id = useRoute().params.id, host = ref<HTMLDivElement>(), name = ref(''), status = ref('Disconnected'), error = ref('')
+let ws: WebSocket | undefined, terminal: Terminal, fit: FitAddon, observer: ResizeObserver
+let disposed = false
+function send(data: any) {
+    if (ws?.readyState === WebSocket.OPEN)
+        ws.send(JSON.stringify(data))
 }
-
-function loadData() {
-    showLoading()
-    NodeService.getNodeById(id)
-        .then(rsp => node.value = rsp.data)
-        .catch(() => logout())
-        .finally(() => Swal.close())
-}
-
-function sendCommand() {
-  const text = commandText.value.trim()
-  if (!text) return
-
-  commandText.value = ''
-  nextTick(() => inputRef.value?.focus())
-
-  return NodeService.sendTerminalCommand(id, text)
-    .catch(() => logout())
-}
-
-
-const load = setInterval(() => retrieveCommands(), 2000)
-
-onMounted(() => {
-    loadData()
-    nextTick(() => inputRef.value?.focus())
-})
-
-onBeforeUnmount(() => clearInterval(load))
-
-watch(
-    () => commands.value.length,
-    async () => {
-        await nextTick()
-        if (consoleRef.value) {
-            consoleRef.value.scrollTop = consoleRef.value.scrollHeight
+async function connect() {
+    if (ws && ws.readyState < 2)
+        return
+    status.value = 'Connecting'
+    error.value = ''
+    try {
+        const { ticket } = await MainService.request(`/node/${id}/terminal`, 'post')
+        if (disposed)
+            return
+        ws = new WebSocket(MainService.socketURL('/ws/terminal'))
+        ws.onopen = () => send({ ticket, access: AuthService.getAuth().access })
+        ws.onmessage = e => {
+            const m = JSON.parse(e.data)
+            if (m.type === 'ready') {
+                status.value = 'Connected'
+                fit.fit()
+                send({ type: 'resize', cols: terminal.cols, rows: terminal.rows })
+                terminal.focus()
+            }
+            if (m.type === 'output')
+                terminal.write(m.data)
+            if (m.type === 'closed')
+                status.value = m.reason || 'Disconnected'
         }
+        ws.onclose = () => status.value = 'Disconnected'
+        ws.onerror = () => error.value = 'WebSocket connection failed'
     }
-)
+    catch (e: any) {
+        error.value = e.message
+        status.value = 'Disconnected'
+    }
+}
+onMounted(async () => {
+    terminal = new Terminal({ cursorBlink: true, convertEol: false, scrollback: 2000 })
+    fit = new FitAddon()
+    terminal.loadAddon(fit)
+    terminal.open(host.value!)
+    fit.fit()
+    terminal.onData(data => {
+        if (status.value === 'Connected')
+            send({ type: 'input', data })
+    })
+    terminal.onResize(({ cols, rows }) => send({ type: 'resize', cols, rows }))
+    observer = new ResizeObserver(() => fit.fit())
+    observer.observe(host.value!)
+    try {
+        name.value = (await MainService.request(`/node/${id}`)).name
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
+})
+onUnmounted(() => {
+    disposed = true
+    ws?.close()
+    observer?.disconnect()
+    terminal?.dispose()
+})
 </script>
-
-
 <template>
-    <Navigation />
-
-    <nav aria-label="breadcrumb" v-if="node">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item">
-                <RouterLink to="/node">Nodes</RouterLink>
-            </li>
-            <li class="breadcrumb-item active" aria-current="page">
-                {{ node.name }} ({{ node.network.range }})
-            </li>
-        </ol>
-    </nav>
-
-    <h3>Remote Terminal</h3>
-
-    <!-- terminal frame -->
-    <div class="terminal-frame mt-3">
-        <div class="console" ref="consoleRef">
-            <div class="text-light">
-                [SYSTEM] Connecting to remote server...
-            </div>
-
-            <div v-for="(log, index) in commands" :key="index" class="text-light">
-                <span v-if="log.type == 'cmd'">
-                    [{{ new Date(log.createdAt).toLocaleTimeString('sr-RS') }}] &gt;&gt;
-                </span>
-                {{ log.value }}
-            </div>
-        </div>
-
-        <!-- prompt -->
-        <div class="terminal-input input-group">
-            <span class="input-group-text terminal-prefix">&gt;</span>
-            <input
-                ref="inputRef"
-                v-model="commandText"
-                class="form-control terminal-control"
-                type="text"
-                autocomplete="off"
-                spellcheck="false"
-                placeholder="Type a command and press Enter..."
-                @keydown.enter.prevent="sendCommand"
-            />
-            <button class="btn btn-primary" type="button" @click="sendCommand">
-                <i class="fa-solid fa-paper-plane"></i>
-            </button>
-        </div>
+    <RouterLink to="/node">
+        Nodes
+    </RouterLink>
+    <h1 class="h3 mt-2">
+        Terminal · {{name}}
+    </h1>
+    <div v-if="error" class="alert alert-danger">
+        {{error}}
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <button class="btn btn-primary" @click="connect" :disabled="status==='Connecting'||status==='Connected'">
+            Connect
+        </button>
+        <button class="btn btn-outline-secondary" @click="ws?.close()">
+            Disconnect
+        </button>
+        <span>
+            {{status}}
+        </span>
+    </div>
+    <div ref="host" class="bg-dark p-2 terminal-host">
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        <button v-for="key in [{label:'Ctrl+C',data:'\u0003'},{label:'Tab',data:'\t'},{label:'Esc',data:'\u001b'},{label:'↑',data:'\u001b[A'},{label:'↓',data:'\u001b[B'}]" :key="key.label" class="btn btn-outline-secondary btn-sm" @click="send({type:'input',data:key.data})">
+            {{key.label}}
+        </button>
     </div>
 </template>
-
-<style>
-.terminal-frame {
-    border-radius: 8px;
-    overflow: hidden;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.console {
-    width: 100%;
-    height: 400px;
-    background-color: #222;
-    color: #fff;
-    overflow-y: auto;
-    padding: 10px;
-}
-
-.console div {
-    font-family: Consolas, monospace;
-}
-
-.terminal-input {
-    background: #1b1b1b;
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding: 8px;
-}
-
-.terminal-prefix {
-    background: #111;
-    color: #9fd3ff;
-    border-color: rgba(255, 255, 255, 0.12);
-    font-family: Consolas, monospace;
-}
-
-.terminal-control {
-    background: #111;
-    color: #fff;
-    border-color: rgba(255, 255, 255, 0.12);
-    font-family: Consolas, monospace;
-}
-
-.terminal-control:focus {
-    background: #111;
-    color: #fff;
-    border-color: rgba(13, 110, 253, 0.6);
-    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.15);
-}
-</style>
+<style scoped>.terminal-host { height: 55vh; min-height: 240px }</style>

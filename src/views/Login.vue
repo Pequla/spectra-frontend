@@ -1,65 +1,35 @@
 <script setup lang="ts">
-import Navigation from '@/components/Navigation.vue';
-import { AuthService } from '@/services/auth.service';
-import { MainService } from '@/services/main.service';
-import { showLoading } from '@/utils';
-import Swal from 'sweetalert2';
-import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-
-const username = ref<string>()
-const password = ref<string>()
-
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { MainService } from '@/services/main.service'
+import { AuthService } from '@/services/auth.service'
+const username = ref(''), password = ref(''), error = ref(''), busy = ref(false)
 const router = useRouter()
-
-function doLogin() {
-    if (username.value == undefined || username.value == '') {
-        Swal.fire('Korisnicko ime ne sme biti prazno')
-        return
+async function login() {
+    busy.value = true
+    error.value = ''
+    try {
+        AuthService.saveAuth(await MainService.login(username.value, password.value))
+        await router.push('/')
     }
-
-    if (password.value == undefined || password.value == '') {
-        alert('Lozinka ne sme biti prazna')
-        return
+    catch {
+        error.value = 'Sign-in failed'
     }
-
-    showLoading()
-    MainService.login(username.value, password.value)
-        .then(rsp => {
-            AuthService.saveAuth(rsp.data)
-            router.push({
-                path: '/'
-            })
-            Swal.close()
-        })
-        .catch(e => alert(e.response.data.message))
+    finally {
+        busy.value = false
+    }
 }
 </script>
-
 <template>
-    <Navigation />
-    <div class="mx-auto text-center mt-3">
-        <h1 class="h3">SPECTRA<br>NETWORK MANAGER</h1>
+    <div class="row justify-content-center mt-5">
+        <div class="col-12 col-md-6 col-lg-4">
+            <h1 class="h3 text-center mb-4"><i class="fa-solid fa-network-wired me-2"></i>Spectra</h1>
+            <div class="card"><form class="card-body" @submit.prevent="login">
+                <div v-if="error" class="alert alert-danger">{{ error }}</div>
+                <label class="form-label" for="username">Username</label><input id="username" v-model="username" class="form-control mb-3" autocomplete="username" required>
+                <label class="form-label" for="password">Password</label><input id="password" v-model="password" class="form-control mb-3" type="password" autocomplete="current-password" required>
+                <button class="btn btn-primary w-100" :disabled="busy">Sign in</button>
+            </form></div>
+        </div>
     </div>
-    <form v-on:submit.prevent="doLogin" class="login">
-        <div class="mb-3">
-            <label for="username" class="form-label">Username:</label>
-            <input type="text" class="form-control" id="username" v-model="username">
-        </div>
-        <div class="mb-3">
-            <label for="password" class="form-label">Password:</label>
-            <input type="password" class="form-control" id="password" v-model="password">
-        </div>
-        <button type="submit" class="btn btn-primary">
-            Login now
-        </button>
-    </form>
 </template>
-
-<style>
-    .login {
-        max-width: 600px;
-        margin-left: auto;
-        margin-right: auto;
-    }
-</style>

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-const year = new Date().getFullYear()
+import Navigation from '@/components/Navigation.vue'
+import { useRoute } from 'vue-router'
+const route = useRoute()
 </script>
-
 <template>
-  <div class="container">
-    <RouterView />
-    <footer class="mt-3 text-center print-hide">
-      &copy; {{ year }} Spectra: Network Management Application
-    </footer>
-  </div>
+    <Navigation v-if="route.path !== '/login'" />
+    <main class="container-fluid px-3 px-lg-4">
+        <RouterView :key="route.path" />
+        <footer class="text-center text-secondary small my-4">&copy; {{ new Date().getFullYear() }} Spectra: Network Management Application</footer>
+    </main>
 </template>

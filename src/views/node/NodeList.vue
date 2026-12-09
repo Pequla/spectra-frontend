@@ -1,81 +1,174 @@
-<script lang="ts" setup>
-import DataTable from '@/components/DataTable.vue';
-import Navigation from '@/components/Navigation.vue';
-import Search from '@/components/Search.vue';
-import { useLogout } from '@/hooks/logout.hook';
-import type { NodeModel } from '@/models/node.model';
-import { NodeService } from '@/services/node.service';
-import { generateLastReport } from '@/utils';
-import { onMounted, ref } from 'vue';
-
-const logout = useLogout()
-const nodes = ref<NodeModel[]>()
-const search = ref<string>('')
-
-function loadNodes() {
-    NodeService.getNodes(search.value)
-        .then(rsp => nodes.value = rsp.data)
-        .catch(e => logout())
+<script setup lang="ts">
+import { ref, onMounted, computed } from 'vue'
+import { MainService } from '@/services/main.service'
+import Status from '@/components/Status.vue'
+import CopyToken from '@/components/CopyToken.vue'
+const rows = ref<any[]>([]), groups = ref<any[]>([]), search = ref(''), group = ref(''), error = ref(''), model = ref<any>(), busy = ref(false)
+const filtered = computed(() => rows.value.filter(r => (!group.value || String(r.groupId) === group.value) && `${r.name} ${r.address || ''} ${r.groupName}`.toLowerCase().includes(search.value.toLowerCase())))
+async function load() {
+    try {
+        [rows.value, groups.value] = await Promise.all([MainService.request('/node'), MainService.request('/group')])
+        error.value = ''
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
 }
-
-function isOnline(node: NodeModel): boolean {
-    const lastReportDate = new Date(node.lastReportAt);
-    const now = new Date();
-
-    const diffInMs = now.getTime() - lastReportDate.getTime();
-    const diffInMinutes = diffInMs / (1000 * 60);
-    return diffInMinutes <= (import.meta.env.VITE_NODE_TIMEOUT_IN_MIN || 3);
+async function edit(row?: any) {
+    try {
+        model.value = row ? await MainService.request(`/node/${row.nodeId}`) : { name: '', groupId: '' }
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
 }
-
-onMounted(() => loadNodes())
+async function save() {
+    busy.value = true
+    try {
+        const editing = Boolean(model.value.nodeId)
+        const result = await MainService.request(editing ? `/node/${model.value.nodeId}` : '/node', editing ? 'put' : 'post', model.value)
+        model.value = editing ? null : { ...model.value, ...result }
+        await load()
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
+    finally {
+        busy.value = false
+    }
+}
+async function remove(row: any) {
+    if (!confirm('Delete this node?'))
+        return
+    try {
+        await MainService.request(`/node/${row.nodeId}`, 'delete')
+        await load()
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
+}
+onMounted(load)
 </script>
-
 <template>
-    <Navigation />
-    <h3>Nodes</h3>
-    <Search v-model="search" @change="loadNodes">
-    </Search>
-    <DataTable :data="nodes">
-        <thead>
-            <tr>
-                <th scope="col">#</th>
-                <th scope="col">Name</th>
-                <th scope="col">CIRD</th>
-                <th scope="col">Network</th>
-                <th scope="col">Location</th>
-                <th scope="col">Address</th>
-                <th scope="col">Status</th>
-                <th scope="col">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr v-for="node of nodes">
-                <th scope="row">{{ node.nodeId }}</th>
-                <td>{{ node.name }}</td>
-                <td>{{ node.network.range }}</td>
-                <td>{{ node.network.name }}</td>
-                <td>{{ node.network.location.name }}</td>
-                <td>{{ node.address }}</td>
-                <td>
-                    <span v-if="!node.lastReportAt">
-                        <i class="fa-solid fa-circle text-secondary"></i> Unknown
-                    </span>
-                    <span v-else-if="node.lastReportAt && isOnline(node)"
-                        :title="generateLastReport(node.lastReportAt)">
-                        <i class="fa-solid fa-circle text-success"></i> Online
-                    </span>
-                    <span v-else :title="generateLastReport(node.lastReportAt)">
-                        <i class="fa-solid fa-circle text-danger"></i> Offline
-                    </span>
-                </td>
-                <td>
-                    <div class="btn-group">
-                        <RouterLink :to="`/node/${node.nodeId}`" class="btn btn-sm btn-light">
-                            <i class="fa-solid fa-terminal"></i>
-                        </RouterLink>
-                    </div>
-                </td>
-            </tr>
-        </tbody>
-    </DataTable>
+    <h1 class="h3">
+        Nodes
+    </h1>
+    <div v-if="error" class="alert alert-danger">
+        {{error}}
+    </div>
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md">
+            <input v-model="search" class="form-control" placeholder="Search nodes">
+        </div>
+        <div class="col-12 col-md-3">
+            <select v-model="group" class="form-select">
+                <option value="">
+                    All groups
+                </option>
+                <option v-for="g in groups" :key="g.groupId" :value="String(g.groupId)">
+                    {{g.name}}
+                </option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary" @click="edit()">
+                <i class="fa-solid fa-plus">
+                </i>
+                Add node
+            </button>
+        </div>
+    </div>
+    <div v-if="model" class="card mb-3">
+        <form class="card-body row g-3" @submit.prevent="save">
+            <div class="col-md-6">
+                <label class="form-label">
+                    Name
+                </label>
+                <input class="form-control" v-model="model.name" required>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">
+                    Group
+                </label>
+                <select class="form-select" v-model="model.groupId" :disabled="!!model.nodeId" required>
+                    <option disabled value="">
+                        Select group
+                    </option>
+                    <option v-for="g in groups" :key="g.groupId" :value="g.groupId">
+                        {{g.name}}
+                    </option>
+                </select>
+            </div>
+            <div v-if="model.token" class="col-12">
+                <label class="form-label">
+                    Node token
+                </label>
+                <CopyToken :token="model.token"/>
+            </div>
+            <div class="col-12">
+                <button class="btn btn-primary me-2" :disabled="busy">
+                    Save
+                </button>
+                <button class="btn btn-outline-secondary" type="button" @click="model=null">
+                    Cancel
+                </button>
+            </div>
+        </form>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>
+                        Name
+                    </th>
+                    <th>
+                        Group
+                    </th>
+                    <th>
+                        Address
+                    </th>
+                    <th>
+                        Status
+                    </th>
+                    <th>
+                        Actions
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="n in filtered" :key="n.nodeId">
+                    <td>
+                        {{n.name}}
+                    </td>
+                    <td>
+                        {{n.groupName}}
+                    </td>
+                    <td>
+                        {{n.address||'—'}}
+                    </td>
+                    <td>
+                        <Status :status="n.online?'online':'offline'"/>
+                    </td>
+                    <td>
+                        <div class="btn-group">
+                            <RouterLink class="btn btn-sm btn-primary" :to="`/node/${n.nodeId}`" title="Terminal">
+                                <i class="fa-solid fa-terminal">
+                                </i>
+                            </RouterLink>
+                            <button class="btn btn-sm btn-outline-secondary" @click="edit(n)" title="Options">
+                                <i class="fa-solid fa-gear">
+                                </i>
+                            </button>
+                            <button class="btn btn-sm btn-outline-danger" @click="remove(n)" title="Delete">
+                                <i class="fa-solid fa-trash">
+                                </i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </template>

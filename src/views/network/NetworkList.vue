@@ -1,80 +1,112 @@
-<script lang="ts" setup>
-import DataTable from '@/components/DataTable.vue';
-import Navigation from '@/components/Navigation.vue';
-import Search from '@/components/Search.vue';
-import { useLogout } from '@/hooks/logout.hook';
-import type { NetworkModel } from '@/models/network.model';
-import { NetworkService } from '@/services/network.service';
-import { AuthService } from '@/services/auth.service'
-import { showConfirm } from '@/utils';
-import { onMounted, ref } from 'vue';
-
-const logout = useLogout()
-const networks = ref<NetworkModel[]>()
-const search = ref<string>('')
-
-function loadNetworks() {
-    NetworkService.getNetworks(search.value)
-        .then(rsp => networks.value = rsp.data)
-        .catch(e => logout())
+<script setup lang="ts">
+import { ref, onMounted, computed } from 'vue'
+import { MainService } from '@/services/main.service'
+const rows = ref<any[]>([]), groups = ref<any[]>([]), search = ref(''), group = ref(''), error = ref('')
+const filtered = computed(() => rows.value.filter(r => (!group.value || String(r.groupId) === group.value) && `${r.name} ${r.range} ${r.groupName}`.toLowerCase().includes(search.value.toLowerCase())))
+async function load() {
+    try {
+        [rows.value, groups.value] = await Promise.all([MainService.request('/network'), MainService.request('/group')])
+        error.value = ''
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
 }
-
-function deleteNetwork(id: number) {
-    showConfirm('Are you sure you want to delete network?', () => {
-        NetworkService.deleteNetwork(id)
-            .then(rsp => {
-                networks.value = networks.value!.filter(n => n.networkId !== id)
-            })
-            .catch(e => logout())
-    })
+async function remove(id: number) {
+    if (!confirm('Delete this network?'))
+        return
+    try {
+        await MainService.request(`/network/${id}`, 'delete')
+        await load()
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
 }
-
-onMounted(() => loadNetworks())
+onMounted(load)
 </script>
-
 <template>
-    <Navigation />
-    <h3>Networks</h3>
-    <Search v-model="search" @change="loadNetworks">
-        <div class="btn-group">
-            <RouterLink v-if="AuthService.isAdmin()" class="btn btn-primary" to="/network/new">
-                <i class="fa-solid fa-plus"></i> Add network
+    <h1 class="h3">
+        Networks
+    </h1>
+    <div v-if="error" class="alert alert-danger">
+        {{error}}
+    </div>
+    <div class="row g-2 mb-3">
+        <div class="col-12 col-md">
+            <input class="form-control" v-model="search" placeholder="Search networks">
+        </div>
+        <div class="col-12 col-md-3">
+            <select class="form-select" v-model="group">
+                <option value="">
+                    All groups
+                </option>
+                <option v-for="g in groups" :value="String(g.groupId)" :key="g.groupId">
+                    {{g.name}}
+                </option>
+            </select>
+        </div>
+        <div class="col-auto">
+            <RouterLink class="btn btn-primary" to="/network/new">
+                <i class="fa-solid fa-plus">
+                </i>
+                Add network
             </RouterLink>
         </div>
-    </Search>
-    <DataTable :data="networks">
-        <thead>
-            <tr>
-                <th scope="col">#</th>
-                <th scope="col">CIRD</th>
-                <th scope="col">Name</th>
-                <th scope="col">Location</th>
-                <th scope="col">Updated At</th>
-                <th scope="col">Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr v-for="network of networks">
-                <th scope="row">{{ network.networkId }}</th>
-                <td>{{ network.range }}</td>
-                <td>{{ network.name }}</td>
-                <td>{{ network.location.name }}</td>
-                <td>{{ new Date(network.updatedAt ? network.updatedAt : network.createdAt).toLocaleString('sr-RS') }}
-                </td>
-                <td>
-                    <div class="btn-group">
-                        <RouterLink :to="`/network/${network.networkId}/address`" class="btn btn-sm btn-primary">
-                            <i class="fa-solid fa-desktop"></i>
-                        </RouterLink>
-                        <RouterLink v-if="AuthService.isAdmin()" :to="`/network/${network.networkId}`" class="btn btn-sm btn-success">
-                            <i class="fa-solid fa-pen-to-square"></i>
-                        </RouterLink>
-                        <button v-if="AuthService.isAdmin()" class="btn btn-sm btn-danger" v-on:click="deleteNetwork(network.networkId)">
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
-                    </div>
-                </td>
-            </tr>
-        </tbody>
-    </DataTable>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>
+                        #
+                    </th>
+                    <th>
+                        CIDR
+                    </th>
+                    <th>
+                        Name
+                    </th>
+                    <th>
+                        Group
+                    </th>
+                    <th>
+                        Actions
+                    </th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="n in filtered" :key="n.networkId">
+                    <td>
+                        {{n.networkId}}
+                    </td>
+                    <td>
+                        {{n.range}}
+                    </td>
+                    <td>
+                        {{n.name}}
+                    </td>
+                    <td>
+                        {{n.groupName}}
+                    </td>
+                    <td>
+                        <div class="btn-group">
+                            <RouterLink class="btn btn-sm btn-primary" :to="`/network/${n.networkId}/address`" title="Addresses">
+                                <i class="fa-solid fa-desktop">
+                                </i>
+                            </RouterLink>
+                            <RouterLink class="btn btn-sm btn-outline-secondary" :to="`/network/${n.networkId}`" title="Edit">
+                                <i class="fa-solid fa-pen">
+                                </i>
+                            </RouterLink>
+                            <button class="btn btn-sm btn-outline-danger" @click="remove(n.networkId)" title="Delete">
+                                <i class="fa-solid fa-trash">
+                                </i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </template>

@@ -1,87 +1,73 @@
-<script lang="ts" setup>
-import Navigation from '@/components/Navigation.vue';
-import { useLogout } from '@/hooks/logout.hook';
-import type { LocationModel } from '@/models/location.model';
-import type { NetworkModel } from '@/models/network.model';
-import { LocationService } from '@/services/location.service';
-import { NetworkService } from '@/services/network.service';
-import { showConfirm, showLoading } from '@/utils';
-import Swal from 'sweetalert2';
-import { onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-
-const network = ref<NetworkModel>()
-const locations = ref<LocationModel[]>()
-const logout = useLogout()
-const route = useRoute()
-const router = useRouter()
-const id = Number(route.params.id)
-
-async function updateNetwork() {
-    showConfirm('Are you sure you want to update the network?', () => {
-        NetworkService.updateNetwork(id, network.value)
-            .then(rsp => router.push('/network'))
-            .catch(e => logout())
-    })
-}
-
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { MainService } from '@/services/main.service'
+const route = useRoute(), router = useRouter(), id = route.params.id
+const editing = Boolean(id), model = ref<any>({ name: '', range: '', groupId: '' }), groups = ref<any[]>([]), error = ref(''), busy = ref(false)
 onMounted(async () => {
     try {
-        showLoading()
-        const net = await NetworkService.getNetworkById(id)
-        const loc = await LocationService.getLocations()
-        network.value = net.data
-        locations.value = loc.data
+        groups.value = await MainService.request('/group')
+        if (editing)
+            model.value = await MainService.request(`/network/${id}`)
     }
-    catch {
-        logout()
-    } finally {
-        Swal.close()
+    catch (e: any) {
+        error.value = e.message
     }
 })
+async function save() {
+    busy.value = true
+    try {
+        await MainService.request(editing ? `/network/${id}` : '/network', editing ? 'put' : 'post', model.value)
+        await router.push('/network')
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
+    finally {
+        busy.value = false
+    }
+}
 </script>
-
 <template>
-    <Navigation />
-    <nav aria-label="breadcrumb" v-if="network">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item">
-                <RouterLink to="/network">
-                    Networks
-                </RouterLink>
-            </li>
-            <li class="breadcrumb-item active" aria-current="page">
-                {{ network.range }}
-            </li>
-        </ol>
-    </nav>
-    <h1 class="h3 mt-3">Edit Network</h1>
-    <form v-on:submit.prevent="updateNetwork" v-if="network">
-        <div class="mb-3">
-            <label for="id" class="form-label">ID:</label>
-            <input type="text" class="form-control" id="id" v-model="network.networkId" disabled>
+    <h1 class="h3">
+        {{editing?'Edit':'Add'}} network
+    </h1>
+    <div v-if="error" class="alert alert-danger">
+        {{error}}
+    </div>
+    <form class="row g-3" @submit.prevent="save">
+        <div class="col-md-6">
+            <label class="form-label">
+                Name
+            </label>
+            <input class="form-control" v-model="model.name" required>
         </div>
-        <div class="mb-3">
-            <label for="index" class="form-label">Name:</label>
-            <input type="text" class="form-control" id="index" v-model="network.name">
+        <div class="col-md-6">
+            <label class="form-label">
+                CIDR
+            </label>
+            <input class="form-control" v-model="model.range" placeholder="192.168.1.0/24" :disabled="editing" required>
         </div>
-        <div class="mb-3">
-            <label for="first" class="form-label">Range:</label>
-            <input type="text" class="form-control" id="first" v-model="network.range">
-        </div>
-        <div class="mb-3">
-            <label for="location" class="form-label">Location:</label>
-            <select class="form-select" id="location" v-model="network.locationId">
-                <option v-for="loc in locations" :value="loc.locationId">{{ loc.name }}</option>
+        <div class="col-md-6">
+            <label class="form-label">
+                Group
+            </label>
+            <select class="form-select" v-model="model.groupId" :disabled="editing" required>
+                <option value="" disabled>
+                    Select group
+                </option>
+                <option v-for="g in groups" :value="g.groupId" :key="g.groupId">
+                    {{g.name}}
+                </option>
             </select>
         </div>
-        <div class="mb-3">
-            <label for="updated" class="form-label">Updated:</label>
-            <input type="text" class="form-control" id="updated"
-                :value="new Date(network.updatedAt ?? network.createdAt).toLocaleString('sr-RS')" disabled>
+        <div class="col-12">
+            <button class="btn btn-primary me-2" :disabled="busy">
+                Save
+            </button>
+            <RouterLink class="btn btn-outline-secondary" to="/network">
+                Cancel
+            </RouterLink>
         </div>
-        <button type="submit" class="btn btn-primary">
-            <i class="fa-solid fa-floppy-disk"></i> Save
-        </button>
     </form>
 </template>

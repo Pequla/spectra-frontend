@@ -1,104 +1,89 @@
-<script lang="ts" setup>
-import Navigation from '@/components/Navigation.vue';
-import { useLogout } from '@/hooks/logout.hook';
-import type { AddressModel } from '@/models/address.model';
-import { AddressService } from '@/services/address.service';
-import { showLoading } from '@/utils';
-import Swal from 'sweetalert2';
-import { onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-
-const address = ref<AddressModel>()
-const logout = useLogout()
-const route = useRoute()
-const router = useRouter()
-const id = Number(route.params.id)
-
-async function updateAddress() {
-    AddressService.updateAddress(id, address.value)
-        .then(rsp => router.push(`/network/${address.value?.networkId}/address`))
-        .catch(e => logout())
-}
-
-onMounted(() => {
-    showLoading()
-    AddressService.getAddressById(id)
-        .then(rsp => address.value = rsp.data)
-        .catch(e => logout())
-        .finally(() => Swal.close())
+<script setup lang="ts">
+import { ref, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { MainService } from '@/services/main.service'
+import CopyToken from '@/components/CopyToken.vue'
+const id = useRoute().params.id, router = useRouter(), model = ref<any>(), error = ref(''), busy = ref(false)
+onMounted(async () => {
+    try {
+        model.value = await MainService.request(`/address/${id}`)
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
 })
+async function save() {
+    busy.value = true
+    try {
+        await MainService.request(`/address/${id}`, 'put', model.value)
+        await router.push(`/network/${model.value.networkId}/address`)
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
+    finally {
+        busy.value = false
+    }
+}
+async function rotate() {
+    if (!confirm('Replace token? Existing integrations will stop working.'))
+        return
+    try {
+        model.value.token = (await MainService.request(`/address/${id}/token`, 'post')).token
+    }
+    catch (e: any) {
+        error.value = e.message
+    }
+}
 </script>
-
 <template>
-    <Navigation />
-    <nav aria-label="breadcrumb" v-if="address">
-        <ol class="breadcrumb">
-            <li class="breadcrumb-item">
-                <RouterLink to="/network">
-                    Networks
-                </RouterLink>
-            </li>
-            <li class="breadcrumb-item">
-                <RouterLink :to="`/network/${address.networkId}/address`">
-                    Network ID {{ address.networkId }}
-                </RouterLink>
-            </li>
-            <li class="breadcrumb-item active" aria-current="page">
-                {{ address.value }}
-            </li>
-        </ol>
-    </nav>
-    <h1 class="h3 mt-3">Edit address:</h1>
-    <form v-on:submit.prevent="updateAddress" v-if="address">
-        <div class="mb-3">
-            <label for="id" class="form-label">ID:</label>
-            <input type="text" class="form-control" id="id" v-model="address.addressId" disabled>
+    <h1 class="h3">
+        Edit address {{model?.value}}
+    </h1>
+    <div v-if="error" class="alert alert-danger">
+        {{error}}
+    </div>
+    <form v-if="model" class="row g-3" @submit.prevent="save">
+        <div v-for="field in ['label','device','mac']" :key="field" class="col-md-4">
+            <label class="form-label text-capitalize">
+                {{field}}
+            </label>
+            <input class="form-control" v-model="model[field]">
         </div>
-        <div class="mb-3">
-            <label for="value" class="form-label">Value:</label>
-            <input type="text" class="form-control" id="value" v-model="address.value" disabled>
+        <div class="col-12">
+            <label class="form-label">
+                Note
+            </label>
+            <textarea class="form-control" v-model="model.note">
+            </textarea>
         </div>
-        <div class="mb-3">
-            <label for="first" class="form-label">Label:</label>
-            <input type="text" class="form-control" id="first" v-model="address.label">
-        </div>
-        <div class="mb-3">
-            <label for="first" class="form-label">Device Name:</label>
-            <input type="text" class="form-control" id="first" v-model="address.device">
-        </div>
-        <div class="mb-3">
-            <label for="first" class="form-label">MAC Address:</label>
-            <input type="text" class="form-control" id="first" v-model="address.mac">
-        </div>
-        <div class="mb-3">
-            <label for="first" class="form-label">Note:</label>
-            <input type="text" class="form-control" id="first" v-model="address.note">
-        </div>
-        <div class="form-check mb-3">
-            <input class="form-check-input" type="checkbox" id="track" v-model="address.tracking">
-            <label class="form-check-label" for="track">
-                Enable activity tracking for this device
+        <div v-for="field in ['tracking','verified','wol','notifications']" :key="field" class="col-auto">
+            <label class="form-check text-capitalize">
+                <input type="checkbox" class="form-check-input" v-model="model[field]">
+                {{field}}
             </label>
         </div>
-        <div class="form-check mb-3">
-            <input class="form-check-input" type="checkbox" id="noti" v-model="address.notifications">
-            <label class="form-check-label" for="noti">
-                Enable notifications for this device
-            </label>
+        <div class="col-12">
+            <button class="btn btn-primary me-2" :disabled="busy">
+                Save
+            </button>
+            <RouterLink class="btn btn-outline-secondary" :to="`/network/${model.networkId}/address`">
+                Cancel
+            </RouterLink>
         </div>
-        <div class="form-check mb-3">
-            <input class="form-check-input" type="checkbox" id="wol" v-model="address.wol">
-            <label class="form-check-label" for="wol">
-                Enable automatic Wake On Lan feature for this device
-            </label>
-        </div>
-        <div class="mb-3">
-            <label for="updated" class="form-label">Updated:</label>
-            <input type="text" class="form-control" id="updated"
-                :value="new Date(address.updatedAt ?? address.createdAt).toLocaleString('sr-RS')" disabled>
-        </div>
-        <button type="submit" class="btn btn-primary">
-            <i class="fa-solid fa-floppy-disk"></i> Save
-        </button>
     </form>
+    <div v-if="model" class="card mt-4">
+        <div class="card-body">
+            <h2 class="h5">
+                Device integration
+            </h2>
+            <p>
+                GET /api/public/device/status · Send the token in the X-Token header.
+            </p>
+            <CopyToken :token="model.token"/>
+            <button type="button" class="btn btn-outline-danger mt-3" @click="rotate">
+                Rotate token
+            </button>
+        </div>
+    </div>
 </template>

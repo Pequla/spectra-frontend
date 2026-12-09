@@ -1,6 +1,6 @@
 {
   "name": "spectra-frontend",
-  "version": "0.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,12 +12,12 @@
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^7.1.0",
-    "@types/vue": "^2.0.0",
     "axios": "^1.13.2",
     "bootstrap": "^5.3.8",
-    "sweetalert2": "^11.26.17",
     "vue": "^3.5.27",
-    "vue-router": "^4.6.4"
+    "vue-router": "^4.6.4",
+    "@xterm/xterm": "^5.5.0",
+    "@xterm/addon-fit": "^0.10.0"
   },
   "devDependencies": {
     "@tsconfig/node22": "^22.0.5",
@@ -27,7 +27,6 @@
     "npm-run-all2": "^7.0.2",
     "typescript": "~5.8.3",
     "vite": "^6.4.1",
-    "vite-plugin-vue-devtools": "^7.7.9",
     "vue-tsc": "^2.2.12"
   }
 }
