@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { formatDate } from '@/utils'
 import { ref, onMounted } from 'vue'
 import { MainService } from '@/services/main.service'
@@ -11,6 +13,16 @@ async function load() {
     catch (e: any) {
         error.value = e.message
     }
+}
+function renderMarkdown(value?: string) {
+    return DOMPurify.sanitize(marked.parse(value || '—', {
+        async: false,
+        breaks: true,
+        gfm: true
+    }), {
+        ALLOWED_TAGS: ['p', 'strong', 'em', 'ul', 'ol', 'li', 'code', 'pre', 'br', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'del'],
+        ALLOWED_ATTR: []
+    })
 }
 onMounted(load)
 </script>
@@ -34,7 +46,7 @@ onMounted(load)
                         Time
                     </th>
                     <th>
-                        Node
+                        Group
                     </th>
                     <th>
                         Status
@@ -56,7 +68,8 @@ onMounted(load)
                         {{formatDate(r.createdAt)}}
                     </td>
                     <td>
-                        {{r.nodeId}}
+                        <div class="fw-semibold">{{r.groupName || '—'}}</div>
+                        <div class="small text-body-secondary">{{r.nodeName || '—'}}</div>
                     </td>
                     <td>
                         {{r.status}}
@@ -68,7 +81,7 @@ onMounted(load)
                         {{r.method==='rules'?'Rules':r.model||'Rules'}}
                     </td>
                     <td>
-                        {{r.summary||'—'}}
+                        <div v-html="renderMarkdown(r.summary)"></div>
                         <div v-if="r.error" class="small text-warning-emphasis">
                             {{r.error}}
                         </div>
